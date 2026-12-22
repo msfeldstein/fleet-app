@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Fleet</title>
+  <meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c131d" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="app" data-view="list">
+    <section id="list" class="pane" aria-label="Agents">
+      <header class="bar">
+        <h1>Fleet</h1>
+        <button class="icon" id="open-settings" aria-label="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><i></i></button>
+        <button class="icon" id="new" aria-label="New agent"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </header>
+      <div id="agents" class="scroll"></div>
+    </section>
+    <div class="split" id="split-list" role="separator" aria-orientation="vertical" aria-label="Resize agent list" title="Drag to resize, double-click to reset"></div>
+
+    <section id="thread" class="pane" aria-label="Chat">
+      <header class="bar">
+        <button class="icon back" id="back" aria-label="All agents"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button id="who" aria-haspopup="dialog"></button>
+        <button class="icon" id="open-site" aria-label="Open page" hidden><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M9.5 9.5v10"/></svg><i></i></button>
+      </header>
+      <div id="messages" class="scroll"></div>
+      <form id="composer">
+        <div id="shots"></div>
+        <div class="row">
+          <button type="button" class="icon" id="attach" aria-label="Add photos"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <input type="file" id="file" accept="image/*" multiple hidden>
+          <textarea id="text" rows="1" placeholder="Message" aria-label="Message"></textarea>
+          <button type="button" class="round stop" id="stop" aria-label="Stop" hidden><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></button>
+          <button class="round" id="send" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+      </form>
+    </section>
+    <section id="blank" class="pane"><p>Pick an agent, or start a new one.</p></section>
+
+    <div class="split" id="split-site" role="separator" aria-orientation="vertical" aria-label="Resize page" title="Drag to resize, double-click to reset"></div>
+    <section id="site" class="pane" aria-label="Agent page">
+      <header class="bar">
+        <button class="icon" id="close-site" aria-label="Back to chat"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <h2></h2>
+        <button class="icon" id="reload-site" aria-label="Refresh page"><svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L20 9.4M20 4.5v4.9h-4.9"/></svg></button>
+      </header>
+      <div id="frame"></div>
+    </section>
+  </div>
+
+  <dialog id="details">
+    <form method="dialog">
+      <header><h2>Agent details</h2><button class="text" id="save">Done</button></header>
+      <label>Name<input id="d-name" maxlength="40" placeholder="Unnamed" autocomplete="off"></label>
+      <h3>Look</h3>
+      <div id="d-shapes" class="picks"></div>
+      <div id="d-colors" class="picks swatches"></div>
+      <h3>Standing instructions</h3>
+      <div id="d-instructions" class="instructions"></div>
+      <button type="button" class="text" id="d-add-instruction">+ New</button>
+      <label>Model<select id="d-model"></select></label>
+      <h3>Connections</h3>
+      <div id="d-connections"></div>
+      <h3>Routines</h3>
+      <div id="d-routines" class="logins"></div>
+      <h3 id="d-refresh-title">Page updates</h3>
+      <p id="d-refresh"></p>
+      <button type="button" class="text danger" id="delete">Delete agent</button>
+    </form>
+  </dialog>
+  <dialog id="settings">
+    <form method="dialog">
+      <header><h2>Settings</h2><button class="text">Done</button></header>
+      <button type="button" class="setting" id="open-mail"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7.5l8.5 6 8.5-6"/></svg><span><b>Email</b><small id="s-mail">Forward emails to your agents</small></span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button type="button" class="setting" id="open-push"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span><b>Notifications</b><small id="s-push">Get a notification on this device when an agent replies</small></span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button type="button" class="setting" id="open-vault"><svg viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4.5"/><path d="M11.3 12.2L19.5 4M15.5 8l3 3"/></svg><span><b>Vault</b><small>Logins your agents can use</small></span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </form>
+  </dialog>
+  <dialog id="vault">
+    <form method="dialog">
+      <header><h2>Vault</h2><button class="text">Done</button></header>
+      <p class="hint">Agents can fill these into the matching website. They never see the password.</p>
+      <div id="v-logins" class="logins"></div>
+      <button type="button" class="text" id="v-add-login">Add a login</button>
+    </form>
+  </dialog>
+
+  <dialog id="mail">
+    <form id="mail-form" autocomplete="off">
+      <header><h2>Email</h2><button type="button" class="text" id="m-close">Done</button></header>
+      <div id="m-setup" hidden>
+        <p class="hint">Forward an email to your agents and each one quietly decides if it’s relevant. Only those that say yes wake up and get it.</p>
+        <p class="hint">This needs a Gmail account made just for your agents. Your own Gmail stays out of it, and Fleet never gets access to it.</p>
+        <ol class="hint">
+          <li><a href="https://accounts.google.com/signup" target="_blank" rel="noopener">Create a new Google account</a>.</li>
+          <li>Signed in as that new account, turn on <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">2-Step Verification</a>. Adding a phone number isn’t enough: the page has to say it’s on.</li>
+          <li>Still as that account, make an <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">app password</a>. Check the account picture first, so you don’t make one for your own. If Google says the setting isn’t available, 2-Step Verification is usually still off.</li>
+          <li>Fill in the new account below. The password is kept in the vault, where agents can’t see it.</li>
+        </ol>
+        <label>The agents’ Gmail address<input id="m-account" type="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="my-agents@gmail.com"></label>
+        <label>Its app password<input id="m-password" type="password" autocomplete="off" placeholder="16 letters"></label>
+        <label>Your address, the one you forward from<input id="m-senders" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="you@gmail.com, me@work.com"></label>
+        <p class="error" id="m-error" role="alert"></p>
+        <button class="primary" id="m-save">Connect</button>
+      </div>
+      <div id="m-on" hidden>
+        <p class="hint">Forward emails to</p>
+        <div class="address"><b id="m-address"></b><button type="button" class="text" id="m-copy">Copy</button></div>
+        <p class="hint" id="m-status"></p>
+        <h3>Recent</h3>
+        <div id="m-recent" class="logins"></div>
+        <button type="button" class="text danger" id="m-off">Disconnect</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="login">
+    <form id="login-form" autocomplete="on">
+      <header><h2>Add login</h2><button type="button" class="text" id="l-cancel">Cancel</button></header>
+      <p class="hint" id="l-reason"></p>
+      <label>Website<input id="l-site" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="example.com" required></label>
+      <label>Username or email<input id="l-username" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="username"></label>
+      <label for="l-password">Password</label>
+      <div class="secret"><input id="l-password" type="password" autocomplete="current-password" required><button type="button" class="text" id="l-show">Show</button></div>
+      <p class="error" id="l-error" role="alert"></p>
+      <button class="primary" id="l-save">Save</button>
+    </form>
+  </dialog>
+  <div id="toast" role="status"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

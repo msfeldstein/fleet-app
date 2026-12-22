@@ -1,0 +1,46 @@
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    volumes:
+      # Read-only: agents have a full shell in this container and must not be able to modify the app itself.
+      - ./:/app:ro
+      - /app/node_modules
+      # Outside /app so agents don't pick up the app's own CLAUDE.md or git repo.
+      - ./data:/data
+      # Named volume so `docker compose exec -it web claude login` persists across rebuilds
+      # and works identically on macOS, Linux, Windows/WSL, and Raspberry Pi.
+      - claude-auth:/home/node/.claude
+    environment:
+      PORT: "3000"
+      NODE_ENV: production
+      HOME: /home/node
+      TZ: ${TZ:-UTC}
+      DATA_DIR: /data
+      OWNER_NAME: ${OWNER_NAME:-}
+      FLEET_MODEL: ${FLEET_MODEL:-claude-opus-5-5}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      BROWSER_URL: http://browser:3100
+
+  # Saved logins and the agents' web browser. Its data must never be mounted into "web" (./data and this folder are),
+  # because agents have a shell there: hence the separate named volume.
+  browser:
+    build: ./browser
+    restart: unless-stopped
+    init: true
+    shm_size: 512m
+    security_opt:
+      - seccomp=unconfined # lets Chromium use its own sandbox
+    volumes:
+      - ./browser/server.js:/app/server.js:ro
+      - ./browser/mail.js:/app/mail.js:ro
+      - vault:/vault
+    environment:
+      TZ: ${TZ:-UTC}
+
+volumes:
+  vault:
+  claude-auth:

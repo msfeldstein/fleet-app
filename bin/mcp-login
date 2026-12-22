@@ -1,0 +1,34 @@
+#!/bin/bash
+# OAuth sign-in for an HTTP/SSE server in ./.mcp.json, split in two so it can span chat turns.
+#   mcp-login start <name>                  prints the URL the user must open
+#   mcp-login finish <name> '<redirect url>'  completes it with the URL the user pasted back
+set -u
+cmd="${1:-}"; name="${2:-}"
+if [[ ! "$name" =~ ^[A-Za-z0-9_-]+$ ]]; then echo "usage: mcp-login start <name> | finish <name> '<redirect url>'"; exit 2; fi
+dir="/tmp/mcp-login-$(pwd | md5sum | cut -c1-10)-$name"; log="$dir/log"
+clean() { sed -E 's/\x1b\][^\x07\x1b]*(\x07|\x1b\\)//g; s/\x1b\[[0-9;?]*[A-Za-z]//g' "$log" | tr -d '\r'; }
+case "$cmd" in
+  start)
+    cfg=$(node -e 'const c=JSON.parse(require("fs").readFileSync(".mcp.json")).mcpServers[process.argv[1]]; if(!c) process.exit(1); console.log(JSON.stringify(c))' "$name" 2>/dev/null) || { echo "No server \"$name\" in ./.mcp.json"; exit 1; }
+    [ -f "$dir/pid" ] && kill -- "-$(cat "$dir/pid")" 2>/dev/null
+    rm -rf "$dir"; mkdir -m 700 -p "$dir"; mkfifo "$dir/in"; : > "$log"
+    claude mcp remove -s local "$name" >/dev/null 2>&1
+    claude mcp add-json -s local "$name" "$cfg" >/dev/null || exit 1
+    setsid bash -c 'echo $$ > "$0/pid"; exec 3<>"$0/in"; stty_cmd="stty cols 4000 2>/dev/null; claude mcp login --no-browser $1"; timeout 1800 script -qfec "$stty_cmd" /dev/null <&3 >"$0/log" 2>&1; echo "exit $?" > "$0/done"' "$dir" "$name" </dev/null >/dev/null 2>&1 &
+    for _ in $(seq 60); do
+      url=$(clean | grep -oE 'https?://[^ ]+' | grep -m1 -E 'redirect_uri|client_id')
+      [ -n "$url" ] && { echo "Have the user open this URL (valid for 30 minutes):"; echo "$url"; exit 0; }
+      [ -f "$dir/done" ] && break
+      sleep 0.5
+    done
+    echo "No sign-in URL appeared. Output:"; clean | tail -20; exit 1 ;;
+  finish)
+    [ -n "${3:-}" ] || { echo "Missing the redirect URL"; exit 2; }
+    [ -p "$dir/in" ] && [ ! -f "$dir/done" ] || { echo "No sign-in in progress; run: mcp-login start $name"; exit 1; }
+    before=$(clean | wc -l)
+    timeout 5 bash -c 'printf "%s" "$2" > "$1/in"; sleep 0.5; printf "\r" > "$1/in"' _ "$dir" "$3"
+    for _ in $(seq 90); do [ -f "$dir/done" ] && break; sleep 0.5; done
+    clean | tail -n +"$before" | grep -v '^\s*$' | tail -8
+    if [ "$(cat "$dir/done" 2>/dev/null)" = "exit 0" ]; then touch .mcp-reload; echo "Signed in. The tools load when this turn ends."; else echo "Sign-in did not complete."; exit 1; fi ;;
+  *) echo "usage: mcp-login start <name> | finish <name> '<redirect url>'"; exit 2 ;;
+esac
