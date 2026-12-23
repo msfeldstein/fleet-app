@@ -105,6 +105,27 @@ curl -sf "http://127.0.0.1:${PORT:-3000}/" >/dev/null && echo "Fleet is up!"
 
 Tell the user to open `http://127.0.0.1:${PORT:-3000}` (using their configured `PORT`) and send a test message to a new agent.
 
+### Make sure Fleet comes back after a reboot
+
+Fleet's containers restart on their own, but only once Docker is running. Check whether Docker starts automatically:
+
+- **macOS (Docker Desktop):**
+  ```bash
+  grep -Eq '"AutoStart": *true' ~/Library/Group\ Containers/group.com.docker/settings-store.json && echo "autostart on" || echo "autostart off"
+  ```
+- **Windows/WSL2 (Docker Desktop):** the same `AutoStart` value is in `%APPDATA%\Docker\settings-store.json` on the Windows side.
+- **Linux / Raspberry Pi (Docker Engine):**
+  ```bash
+  systemctl is-enabled docker
+  ```
+
+If it is off, tell the user that Fleet won't come back after a reboot until Docker is started, and offer to fix it. Don't change it without their OK:
+
+- **Docker Desktop:** open **Settings → General**, turn on **Start Docker Desktop when you sign in to your computer**, and apply. Do this for the user if you can control desktop apps (open Docker Desktop's window first, on macOS with `open -a Docker`, or it may not be listed as a running app); otherwise walk them through it. Don't edit `settings-store.json` directly, as Docker Desktop may ignore the change. It starts when the user signs in, not at boot.
+- **Linux / Raspberry Pi:** `sudo systemctl enable docker`
+
+Then run the check again to confirm.
+
 ## Step 5 (optional): Phone & remote HTTPS access with Tailscale
 
 Fleet binds to `127.0.0.1` by default and should **not** be exposed directly to the public internet. For private HTTPS access from a phone or laptop on the user's tailnet (which also enables iOS Home Screen installation and Web Push notifications):
