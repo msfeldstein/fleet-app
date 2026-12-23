@@ -63,7 +63,70 @@ function moment(iso) {
   return `${day} at ${time}`;
 }
 const statusText = (a) => (a.status === 'working' ? 'Working…' : a.status === 'waiting' ? 'Waiting for a free slot…' : '');
+// Search: agents whose name matches first, then messages that contain every word (from the server).
+let query = '', found = [], foundFor = '', searchTimer, searchN = 0, jumpTo = null;
+const words = (q) => q.toLowerCase().split(/\s+/).filter(Boolean);
+function mark(text, q) {
+  const ws = words(q).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!ws.length) return esc(text);
+  return text.split(new RegExp(`(${ws.join('|')})`, 'gi')).map((part, i) => (i % 2 ? `<mark>${esc(part)}</mark>` : esc(part))).join('');
+}
+function renderSearch() {
+  const ws = words(query);
+  const named = [...agents.values()].filter((a) => ws.every((w) => nameOf(a).toLowerCase().includes(w)))
+    .sort((x, y) => (x.activeAt < y.activeAt ? 1 : -1));
+  const hits = foundFor === query ? found.filter((h) => agents.has(h.agent)) : null;
+  let html = '';
+  if (named.length) html += `<h3 class="group">Agents</h3>` + named.map((a) => `
+    <a class="entry${a.id === current ? ' on' : ''}" href="#/${a.id}" title="${esc(nameOf(a))}">
+      ${flag(a.id, a.status === 'working', a.look)}
+      <span class="line"><b>${mark(nameOf(a), query)}</b><time>${when(a.activeAt)}</time></span>
+      <span class="line sub"><span>${esc(statusText(a) || a.preview || 'No messages yet')}</span></span>
+    </a>`).join('');
+  if (hits && hits.length) html += `<h3 class="group">Messages</h3>` + hits.map((h) => { const a = agents.get(h.agent); return `
+    <a class="entry hit" href="#/${a.id}" data-message="${esc(h.message)}" title="${esc(nameOf(a))}">
+      ${flag(a.id, false, a.look)}
+      <span class="line"><b>${esc(nameOf(a))}</b><time>${when(h.at)}</time></span>
+      <span class="line sub"><span>${h.role === 'user' ? 'You: ' : ''}${mark(h.snippet, query)}</span></span>
+    </a>`; }).join('');
+  if (!hits) html += '<p class="searching">Searching messages…</p>';
+  else if (!named.length && !hits.length) html = `<p class="searching">Nothing matches “${esc(query.trim())}”.</p>`;
+  $('agents').innerHTML = html;
+}
+function clearSearch() {
+  if (!$('search').value) return;
+  $('search').value = ''; $('search').dispatchEvent(new Event('input'));
+}
+$('search-clear').onclick = () => { clearSearch(); $('search').focus(); };
+$('search').addEventListener('input', () => {
+  $('search-clear').hidden = !$('search').value;
+  query = $('search').value.trim() ? $('search').value : '';
+  clearTimeout(searchTimer);
+  renderList();
+  if (!query) return;
+  const q = query, n = ++searchN;
+  searchTimer = setTimeout(async () => {
+    try { const r = await call('GET', `/search?q=${encodeURIComponent(q.trim())}`); if (n === searchN) { found = r; foundFor = q; renderList(); } } catch { if (n === searchN) { found = []; foundFor = q; renderList(); } }
+  }, 200);
+});
+$('search').addEventListener('keydown', (e) => { if (e.key === 'Escape') { clearSearch(); $('search').blur(); } });
+// Tapping a message result opens that chat scrolled to the message.
+$('agents').addEventListener('click', (e) => {
+  const el = e.target.closest('a.hit');
+  if (!el) return;
+  jumpTo = el.dataset.message;
+  if (location.hash === el.getAttribute('href')) { e.preventDefault(); jump(); }
+});
+function jump() {
+  if (!jumpTo) return;
+  const el = [...box.children].find((x) => x.dataset.id === jumpTo);
+  if (!el) return;
+  jumpTo = null;
+  el.scrollIntoView({ block: 'center' });
+  el.classList.remove('found'); void el.offsetWidth; el.classList.add('found');
+}
 function renderList() {
+  if (query && !app.classList.contains('slim')) return renderSearch();
   const sorted = [...agents.values()].sort((x, y) => (x.activeAt < y.activeAt ? 1 : -1));
   if (!sorted.length) {
     $('agents').innerHTML = '<div class="empty"><h2>No agents yet</h2><p>Each one is its own Claude Code thread, with its own memory, connections and, if it needs one, a page.</p><button class="primary" id="first">New agent</button></div>';
@@ -128,9 +191,47 @@ const nearEnd = () => box.scrollHeight - box.scrollTop - box.clientHeight < 90;
 const toEnd = () => { box.scrollTop = box.scrollHeight; };
 function put(m) {
   let el = box.querySelector(`[data-id="${m.id}"]`);
-  if (!el) { el = document.createElement('article'); el.dataset.id = m.id; el.className = m.role; box.append(el); }
-  el.innerHTML = messageHtml(m);
+  if (!el) { el = document.createElement('article'); el.dataset.id = m.id; el.className = m.role; box.append(el); el.innerHTML = messageHtml(m); return; }
+  const next = document.createElement('template'); next.innerHTML = messageHtml(m);
+  morph(el, next.content);
 }
+// Update a message in place, so embedded pages (and pictures) don't reload while a reply streams in.
+function morph(old, next) {
+  const a = [...old.childNodes], b = [...next.childNodes];
+  b.forEach((n, i) => {
+    const o = a[i];
+    if (!o) return old.append(n);
+    if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) return o.replaceWith(n);
+    if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+    if (o.classList.contains('embed')) { if (o.dataset.src !== n.dataset.src) o.replaceWith(n); return; }
+    if (o.outerHTML === n.outerHTML) return;
+    if (o.nodeName === 'IFRAME' || o.nodeName === 'VIDEO' || o.nodeName === 'AUDIO') return o.replaceWith(n);
+    for (const at of [...o.attributes]) if (!n.hasAttribute(at.name)) o.removeAttribute(at.name);
+    for (const at of [...n.attributes]) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
+    morph(o, n);
+  });
+  for (let i = b.length; i < a.length; i++) a[i].remove();
+}
+// Embedded pages say how tall their content is (fit the frame to it), and can send a message to the chat
+// (fleet.send(text)), posted as the user's own. Only from frames in the open chat, at most one every 1.5 s each.
+const embedSent = new WeakMap();
+addEventListener('message', (e) => {
+  const d = e.data || {};
+  const f = [...box.querySelectorAll('.embed iframe')].find((x) => x.contentWindow === e.source);
+  if (!f) return;
+  if (typeof d.fleetSend === 'string') {
+    const text = d.fleetSend.trim().slice(0, 4000), id = current, now = Date.now();
+    if (!text || !id || now - (embedSent.get(f) || 0) < 1500) return;
+    embedSent.set(f, now);
+    attempt(() => call('POST', `/agents/${id}/messages`, { text }))();
+    return;
+  }
+  const h = d.fleetEmbedHeight;
+  if (typeof h !== 'number' || !isFinite(h)) return;
+  const stick = nearEnd();
+  f.style.height = Math.round(Math.min(Math.max(h, 40), 1200)) + 'px';
+  if (stick) toEnd();
+});
 function renderThread() {
   box.innerHTML = '';
   if (!messages.length) {
@@ -202,6 +303,7 @@ const route = attempt(async () => {
   if (changed) {
     if (current) { drafts[current] = input.value; }
     current = id || null; messages = []; shots = []; renderShots();
+    if (id) { clearSearch(); $('search').blur(); } // opening a chat ends the search
     input.value = drafts[current] || ''; box.innerHTML = '';
   }
   siteOpen = !!id && sub === 'page';
@@ -222,6 +324,7 @@ async function loadThread() {
   messages = data.messages; delete data.messages;
   agents.set(id, data);
   renderThread(); renderHeader(); renderSite(); renderList();
+  jump();
   markRead();
 }
 function markRead() {

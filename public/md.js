@@ -21,6 +21,11 @@ function inline(src, agentId) {
     if (/\.(png|jpe?g|gif|webp)$/i.test(f.name)) return pic
       ? keep(`<a href="${esc(f.at)}" target="_blank" rel="noopener"><img src="${esc(f.at)}" alt="${esc(alt)}" loading="lazy"></a>`)
       : card(f, alt);
+    if (pic && /\.html?$/i.test(f.name)) {
+      // A little agent-made page, live in the chat. Sandboxed with an opaque origin, like the agent's own page.
+      const src = `/embed/${agentId}/${f.at.split('/files/')[1]}`;
+      return keep(`<span class="embed" data-src="${esc(src)}"><iframe src="${esc(src)}" title="${esc(alt || f.name)}" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals" loading="lazy"></iframe><a class="embed-open" href="${esc(src)}" target="_blank" rel="noopener">${esc(alt || f.name)} ↗</a></span>`);
+    }
     if (pic && /\.(mp4|webm|mov)$/i.test(f.name)) return keep(`<video src="${esc(f.at)}" controls playsinline preload="metadata"></video>`);
     if (pic && /\.(mp3|m4a)$/i.test(f.name)) return keep(`<audio src="${esc(f.at)}" controls preload="metadata"></audio>`);
     return card(f, alt);

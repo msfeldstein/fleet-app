@@ -47,6 +47,32 @@ function summary(a) {
   };
 }
 
+// ---- search: plain text across every thread (names are matched in the browser) ----
+const plain = (t) => t.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`#>|]/g, '').replace(/\s+/g, ' ').trim();
+function messageText(m) {
+  if (m.role === 'user') return [m.email && m.email.subject, m.text].filter(Boolean).join(' — ');
+  return (m.parts || []).filter((p) => p.t === 'text' && p.text).map((p) => p.text).join(' ');
+}
+function search(q) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const hits = [];
+  for (const a of store.agents.values()) {
+    let n = 0;
+    for (let i = a.messages.length - 1; i >= 0 && n < 3; i--) {
+      const m = a.messages[i];
+      if (m.quiet) continue;
+      const text = plain(messageText(m)), low = text.toLowerCase();
+      if (!text || !words.every((w) => low.includes(w))) continue;
+      const at = low.indexOf(words[0]), from = Math.max(0, at - 40);
+      const snippet = (from ? '…' : '') + text.slice(from, at + 120) + (at + 120 < text.length ? '…' : '');
+      hits.push({ agent: a.id, message: m.id, at: m.at, role: m.role, snippet });
+      n++;
+    }
+  }
+  return hits.sort((x, y) => (x.at < y.at ? 1 : -1)).slice(0, 60);
+}
+
 // ---- live events ----
 const clients = new Set();
 function emit(type, a, data) {
@@ -194,6 +220,7 @@ async function api(req, res, url) {
     await mail.collect();
     return send(res, 200, mail.view());
   }
+  if (parts[0] === 'search' && method === 'GET') return send(res, 200, search(String(url.searchParams.get('q') || '').slice(0, 200)));
   if (parts[0] !== 'agents') throw fail(404, 'Not found');
   if (parts.length === 1) {
     if (method === 'GET') return send(res, 200, [...store.agents.values()].map(summary));
@@ -282,6 +309,35 @@ const server = http.createServer(async (req, res) => {
       // The page is agent-made, so it gets an opaque origin (no access to Fleet); "*" lets it fetch its own files.
       return await sendFile(req, res, path.join(store.workspaceOf(a), 'site'), rel,
         { 'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals', 'Access-Control-Allow-Origin': '*' });
+    }
+    const embed = /^\/embed\/([a-f0-9]+)\/(.+)$/.exec(url.pathname);
+    if (embed) {
+      // Small HTML pages an agent embeds in its chat (and the files they load), from anywhere in its workspace.
+      // Same sandbox as the agent page; hidden and key-like paths stay out of reach.
+      const a = store.agents.get(embed[1]);
+      if (!a) throw fail(404, 'Not found');
+      const rel = decodeURIComponent(embed[2]);
+      const hidden = (r) => r.split(/[\\/]/).some((x) => !x || x.startsWith('.')) || SECRET.test(r);
+      let file;
+      try {
+        const root = await fs.promises.realpath(store.workspaceOf(a));
+        file = await fs.promises.realpath(path.join(root, rel));
+        if (hidden(rel) || hidden(path.relative(root, file)) || !file.startsWith(root + path.sep)) throw 0;
+      } catch { throw fail(404, 'Not found'); }
+      const headers = { 'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals', 'Access-Control-Allow-Origin': '*' };
+      if (!/\.html?$/i.test(file)) return await sendFile(req, res, store.workspaceOf(a), rel, headers);
+      let html;
+      try { html = await fs.promises.readFile(file, 'utf8'); } catch { throw fail(404, 'Not found'); }
+      // Helper for the page: tells the chat how tall the content is (so the frame fits it without a scrollbar),
+      // and window.fleet.send(text) posts a message to the chat as the user. Goes right after the doctype (quirks mode otherwise).
+      const helper = `<script>(()=>{let last=0;const tell=()=>{const b=document.body;if(!b)return;const r=b.getBoundingClientRect(),s=getComputedStyle(b);`
+        + `const h=Math.ceil(Math.max(b.scrollHeight,r.bottom+parseFloat(s.marginBottom)+scrollY));if(h!==last){last=h;parent.postMessage({fleetEmbedHeight:h},'*');}};`
+        + `new ResizeObserver(tell).observe(document.documentElement);addEventListener('DOMContentLoaded',()=>{new ResizeObserver(tell).observe(document.body);tell();});addEventListener('load',tell);`
+        + `window.fleet={send:(text)=>{text=String(text==null?'':text).trim();if(text)parent.postMessage({fleetSend:text},'*');}};})();</script>`;
+      html = html.replace(/^(\uFEFF?\s*<!doctype[^>]*>)?/i, (d) => (d || '') + helper);
+      const body = Buffer.from(html);
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Content-Length': body.length, ...headers });
+      return res.end(req.method === 'HEAD' ? undefined : body);
     }
     let rel = decodeURIComponent(url.pathname);
     if (rel.endsWith('/')) rel += 'index.html';

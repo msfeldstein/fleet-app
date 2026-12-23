@@ -7,6 +7,7 @@ A self-hosted multi-agent chat workspace. Each thread is an independent, long-li
 - `lib/runner.js`: one `claude -p` stream-json process per turn (`--resume` per agent, max 3 at once, rest wait),
   Stop, follow-up turn when `.mcp.json` changed, steering (Claude only: messages sent mid-turn are written to the running
   `--input-format stream-json` stdin; the reply continues in a new bubble under them; stdin closes on `result`), `refresh.json` periodic commands. Model: `FLEET_MODEL` in `compose.yaml`.
+  Fast mode (`fastMode` in `--settings`) is on for turns the user started, off for routine/email-only turns (`byRoutine`/`byEmail`).
 - `lib/models.js`: available models (`meta.model`, picked in an agent's details sheet; defaults to `FLEET_MODEL`). `lib/agy.js`: optional Google models via Antigravity CLI when `/usr/local/bin/agy` is mounted into the container. Changing provider starts a new session with a recap of the last 30 messages. Email triage (`consider`) always runs on Claude.
 - `data/agents/<id>/rewind.json` `{ids, model}`: one-off, applied at startup: removes those messages (copy kept) and forgets the session.
 - `lib/prompt.js`: system prompt given to every agent (page, refresh, routines, MCP, name). Parameterized by `OWNER_NAME`.
@@ -17,6 +18,10 @@ A self-hosted multi-agent chat workspace. Each thread is an independent, long-li
 - Agents send files in chat by linking workspace paths in markdown (`md.js`): images show, video/audio play, anything else is a
   download card. `/api/agents/<id>/files/` serves any workspace file except hidden paths (also via symlink) and key-like names
   (`SECRET`); only `INLINE` types show inline, the rest download, all with a sandbox CSP (agent HTML must never run as Fleet).
+  `![title](x.html)` embeds a live mini page: `/embed/<id>/<path>` serves workspace files with the same sandbox as `/site/`
+  (+ a script inserted after the doctype that posts `{fleetEmbedHeight}` so `app.js` sizes the iframe, and defines
+  `fleet.send(text)` -> `{fleetSend}`, which `app.js` posts as the user's message, only from embeds in the open chat, max 1 per 1.5 s per frame). `put()` morphs messages in place
+  (`morph()`) instead of resetting `innerHTML`, so embeds don't reload while a reply streams.
 - Workspace files the app reads: `name.txt` (consumed), `site/index.html`, `refresh.json`, `routines.json`, `.mcp.json`, `uploads/`.
 - `browser/server.js`: separate `browser` container: the vault (saved logins) + a Chromium per agent (Playwright), offered to every
   agent as the built-in MCP server `fleet` (`/mcp/<agent id>`; tools `browser_*`, `list_logins`, `request_login`, `fill_login`).
@@ -51,7 +56,12 @@ A self-hosted multi-agent chat workspace. Each thread is an independent, long-li
 
 ## UI & iOS Home Screen
 - Desktop (>=820px): list and page widths are draggable (`.split` handles, `layout()` in `app.js`, saved in localStorage `fleet.listW`/`fleet.siteW`).
+- List search: names are filtered in the browser (shown first), message text comes from `GET /api/search?q=` (every word must appear; up to 3 newest hits per agent, quiet replies skipped). Tapping a message hit opens the chat scrolled to it (`jumpTo`). Hidden in slim mode.
 - Agent message articles have class `agent`, list rows `entry`; don't reuse those names.
 - Settings (gear) is a sheet listing Notifications, Email and Vault; each opens as its own sheet on top.
 - Navigation is by hash. Go deeper with `go()`, close/back with `up()` so iOS edge swipe works cleanly.
 - Don't add `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">`: on iOS it makes the home-screen app's viewport shorter than the screen by the status-bar height (WebKit bug 313800). Keep `viewport-fit=cover` and pad bars with `env(safe-area-inset-*)`.
+
+## App icon
+- `public/icon.svg` + `public/icon-180.png` (Home Screen). ImageMagick renders this SVG wrong; make the PNG with the `browser`
+  container's Chromium (playwright-core in `/deps`, `executablePath: /usr/bin/chromium`, screenshot a 180x180 page).
