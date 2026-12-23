@@ -95,6 +95,7 @@ On iOS Safari, open the Tailscale `https://<machine>.<tailnet>.ts.net` URL, tap 
 - **MCP servers:** Ask any agent in chat to connect a service — Fleet agents configure per-agent MCP servers in their own `./.mcp.json` and support OAuth via `/app/bin/mcp-login`.
 - **Forwarded email:** Optional. In Fleet **Settings → Email**, you can connect a dedicated Gmail account (with an app password) so forwarded emails are triaged and routed to relevant agents. Never use a primary personal email account.
 - **Backups:** All agent threads, workspaces, and settings live in `./data/`. Saved browser logins and browser profiles live in the `vault` Docker volume. Claude auth lives in the `claude-auth` Docker volume.
+- **Customizing & updating:** Put host-specific tweaks (ports, extra bind mounts, env vars) in `.env` and a gitignored `compose.override.yaml` so `compose.yaml` stays clean. Commit any code customizations you make — when you want upstream updates later, tell your agent to follow [`UPDATE.md`](./UPDATE.md) for safe agentic pulling and merge conflict resolution.
 - **Updating / logs:**
   ```bash
   docker compose logs -f web

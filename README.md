@@ -27,3 +27,11 @@ docker compose exec -it web claude login
 Open `http://127.0.0.1:3000` (or your configured `PORT`).
 
 For full setup details — including using your own Claude Pro/Max subscription vs. an API key, Tailscale HTTPS access from your phone, MCP servers, and backups — see [`INSTALL.md`](./INSTALL.md).
+
+## Updating
+
+You're encouraged to customize your own copy of Fleet. When you want to pull the latest upstream improvements without losing your local changes, just tell your coding agent:
+
+> Follow `UPDATE.md` to pull the latest updates from GitHub while keeping my local changes.
+
+If you haven't modified any tracked files, a plain `git pull && docker compose up -d --build` works too.
