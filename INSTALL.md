@@ -34,8 +34,11 @@ Never commit `.env` (it is gitignored).
 ## Step 2: Build and start Fleet
 
 ```bash
+mkdir -p node_modules
 docker compose up -d --build
 ```
+
+The empty `node_modules` folder is required: the repo is mounted read-only at `/app`, so Docker can't create the mount point for the `/app/node_modules` volume itself, and `web` fails to start with a "read-only file system" error without it.
 
 This builds two containers:
 - `web` — Node 22 server + Claude Code CLI. Binds `127.0.0.1:${PORT:-3000}:3000`, mounts `./data` for agent workspaces, and uses a named Docker volume `claude-auth` at `/home/node/.claude`.
@@ -47,13 +50,37 @@ First build takes a couple of minutes (it installs Claude Code and Chromium).
 
 ### Option A: Claude Pro / Max subscription (recommended)
 
-Run interactive OAuth login inside the running `web` container:
+**AI agents:** run this login yourself and do the whole exchange in the chat. Don't ask the user to open or look at a terminal.
+
+1. Start the login in the background and print its sign-in URL:
+
+   ```bash
+   docker compose exec -d web sh -c 'umask 077; rm -f /tmp/login.in /tmp/login.log; mkfifo /tmp/login.in; exec claude auth login <>/tmp/login.in >/tmp/login.log 2>&1'
+   docker compose exec -T web sh -c 'for i in $(seq 30); do grep -o "https://.*" /tmp/login.log 2>/dev/null && exit 0; sleep 1; done; cat /tmp/login.log; exit 1'
+   ```
+
+2. Post the full URL in the chat, exactly as printed. Ask the user to open it, sign in with their own Claude Pro/Max account, and paste the code they are given back into the chat. Then wait for their reply.
+
+3. Pass the code to the waiting login, replacing `PASTE_CODE_HERE` with all of it, including the `#` in the middle (keep the single quotes):
+
+   ```bash
+   printf '%s\n' 'PASTE_CODE_HERE' | docker compose exec -T web sh -c 'cat > /tmp/login.in'
+   ```
+
+4. Confirm it says `"loggedIn": true`, then clean up:
+
+   ```bash
+   sleep 5; docker compose exec -T web claude auth status
+   docker compose exec -T web rm -f /tmp/login.in /tmp/login.log
+   ```
+
+   If it says `false`, read `/tmp/login.log` in the container before cleaning up. If the code was incomplete, the login is still waiting, so repeat step 3 with the full code. Otherwise start again from step 1: each code works only with the URL it came from.
+
+**Installing by hand?** Run the login directly and follow its prompts:
 
 ```bash
-docker compose exec -it web claude login
+docker compose exec -it web claude auth login
 ```
-
-This prints a browser OAuth URL. Have the user open that URL in their browser, sign in with their own Claude Pro/Max account, and complete the prompt in the terminal.
 
 Why this uses a named Docker volume (`claude-auth`):
 - Auth tokens persist across `docker compose down` and container rebuilds.
