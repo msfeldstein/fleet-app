@@ -32,13 +32,13 @@ export function flag(id, working = false, look = null) {
   // Delays come from the clock, so redrawing the list doesn't restart a blink mid-way.
   const period = 4000 + (n % 37) * 100, now = Date.now();
   const blink = `--blink:${period}ms;--blink-at:-${(now + n * 97) % period}ms`;
-  if (!raf && px > -1e4) raf = requestAnimationFrame(look); // keep looking after a redraw
+  if (!raf && px > -1e4) raf = requestAnimationFrame(followPointer); // keep looking after a redraw
   return `<svg class="flag${working ? ' working' : ''}" style="${blink}" viewBox="0 0 48 48" aria-hidden="true">${s.body(color)}${eyes(s.eyes)}</svg>`;
 }
 
 // Eyes follow the pointer when it comes near a blob.
 let raf = 0, px = -1e5, py = -1e5;
-function look() {
+function followPointer() {
   raf = 0;
   for (const svg of document.querySelectorAll('svg.flag')) {
     const r = svg.getBoundingClientRect();
@@ -54,6 +54,6 @@ function look() {
 addEventListener('pointermove', (e) => {
   if (e.pointerType === 'touch') return;
   px = e.clientX; py = e.clientY;
-  if (!raf) raf = requestAnimationFrame(look);
+  if (!raf) raf = requestAnimationFrame(followPointer);
 }, { passive: true });
-document.addEventListener('pointerleave', () => { px = py = -1e4; if (!raf) raf = requestAnimationFrame(look); });
+document.addEventListener('pointerleave', () => { px = py = -1e4; if (!raf) raf = requestAnimationFrame(followPointer); });

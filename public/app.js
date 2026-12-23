@@ -43,7 +43,7 @@ function toast(text) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), 4000);
 }
 const attempt = (fn) => async (...args) => {
-  try { return await fn(...args); } catch (e) { toast(e instanceof TypeError ? 'Can’t reach Fleet. Check your connection.' : e.message); }
+  try { return await fn(...args); } catch (e) { console.error(e); toast(e instanceof TypeError ? 'Can’t reach Fleet. Check your connection.' : e.message); }
 };
 
 // ---- list ----

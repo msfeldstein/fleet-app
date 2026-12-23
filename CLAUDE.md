@@ -13,7 +13,7 @@ A self-hosted multi-agent chat workspace. Each thread is an independent, long-li
 - `lib/prompt.js`: system prompt given to every agent (page, refresh, routines, MCP, name). Parameterized by `OWNER_NAME`.
 - `lib/routines.js`: timers agents set in `routines.json`; a due one is posted as a pending message (`routine` field) that wakes the agent. Due times: `meta.routines`.
   An answer of exactly `[quiet]` = nothing to report: not unread, and consecutive quiet runs collapse to the latest (`removed` event).
-  Emails can be answered `[quiet]` too (`byEmail`; not collapsed). Neither a routine nor an email moves the agent up or marks it unread; only the reply does.
+  Emails can be answered `[quiet]` too (`byEmail`): then the email and the reply are both removed from the thread (`dropQuietEmail`; also swept at startup, copy kept as `messages-before-quiet-email-*.json`). Neither a routine nor an email moves the agent up or marks it unread; only the reply does.
 - `lib/store.js`: `data/agents/<id>/{meta.json,messages.json,workspace/}`. Deleting moves it to `data/trash/`.
 - Agents send files in chat by linking workspace paths in markdown (`md.js`): images show, video/audio play, anything else is a
   download card. `/api/agents/<id>/files/` serves any workspace file except hidden paths (also via symlink) and key-like names
